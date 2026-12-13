@@ -1,0 +1,7 @@
+out/
+data/
+lib/*.jar
+*.jar
+db.properties
+*.class
+*-report.csv

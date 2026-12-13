@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FitTrack — Personal Fitness Tracker</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Frosted Glass Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28">
+            <circle cx="16" cy="16" r="13" fill="none" stroke="rgba(250,17,79,0.22)" stroke-width="3.5"/>
+            <circle cx="16" cy="16" r="13" fill="none" stroke="#FA114F" stroke-width="3.5" stroke-linecap="round"
+                    stroke-dasharray="81.68" stroke-dashoffset="18" transform="rotate(-90 16 16)"/>
+            <circle cx="16" cy="16" r="8.2" fill="none" stroke="rgba(48,209,88,0.22)" stroke-width="3.5"/>
+            <circle cx="16" cy="16" r="8.2" fill="none" stroke="#30D158" stroke-width="3.5" stroke-linecap="round"
+                    stroke-dasharray="51.52" stroke-dashoffset="14" transform="rotate(-90 16 16)"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-name">FitTrack</span>
+          <span id="storageBadge" class="storage-pill">Local Files</span>
+        </div>
+      </div>
+
+      <nav class="segmented-nav" role="tablist" aria-label="Primary navigation">
+        <button class="seg-btn active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+        <button class="seg-btn" data-tab="workouts" role="tab" aria-selected="false">Workouts</button>
+        <button class="seg-btn" data-tab="profile" role="tab" aria-selected="false">Profile &amp; BMI</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="themeToggle" class="icon-btn" type="button" title="Toggle appearance" aria-label="Toggle appearance">
+          <svg id="themeIconSun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <svg id="themeIconMoon" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button id="quickAddBtn" class="btn btn-primary" type="button">
+          <span aria-hidden="true">+</span> Log Workout
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Onboarding Banner (shown when no profile is saved yet) -->
+    <section id="profileBanner" class="callout-banner hidden" aria-live="polite">
+      <div class="callout-content">
+        <div class="callout-icon">i</div>
+        <div>
+          <strong>Personalize your calorie &amp; BMI tracking</strong>
+          <p>Save your height, weight, and weekly goals. Until then, calories are estimated using 60 kg.</p>
+        </div>
+      </div>
+      <button id="bannerSetupBtn" class="btn btn-secondary" type="button">Set Up Profile</button>
+    </section>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="page-header">
+        <div>
+          <p id="greetingSub" class="eyebrow">This Week · Monday – Sunday</p>
+          <h1 id="greetingTitle" class="page-title">Summary</h1>
+        </div>
+        <button id="exportOverviewBtn" class="btn btn-secondary" type="button">Export CSV</button>
+      </div>
+
+      <div class="bento-grid">
+        <!-- Activity Rings Card -->
+        <article class="card card-rings">
+          <div class="card-header">
+            <h2>Weekly Activity</h2>
+            <span class="caption" id="weekRangeLabel">Current Week</span>
+          </div>
+          <div class="rings-layout">
+            <div class="rings-svg-wrap">
+              <svg class="activity-rings" viewBox="0 0 180 180" width="176" height="176" aria-label="Weekly activity progress rings">
+                <!-- Calories Outer Ring -->
+                <circle class="ring-track ring-cal-track" cx="90" cy="90" r="72"/>
+                <circle id="calRing" class="ring-fill ring-cal-fill" cx="90" cy="90" r="72"
+                        stroke-dasharray="452.39" stroke-dashoffset="452.39"/>
+                <!-- Minutes Inner Ring -->
+                <circle class="ring-track ring-min-track" cx="90" cy="90" r="50"/>
+                <circle id="minRing" class="ring-fill ring-min-fill" cx="90" cy="90" r="50"
+                        stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+              </svg>
+              <div class="rings-center">
+                <span id="avgGoalPct" class="rings-center-val">0%</span>
+                <span class="rings-center-lbl">of goals</span>
+              </div>
+            </div>
+
+            <div class="rings-metrics">
+              <div class="metric-row">
+                <div class="metric-head">
+                  <span class="dot dot-cal"></span>
+                  <span class="metric-name">Calories Burned</span>
+                  <span id="calPctBadge" class="metric-pct cal-text">0%</span>
+                </div>
+                <div class="metric-value">
+                  <span id="weeklyCalVal" class="tabular">0</span>
+                  <span class="metric-target tabular">/ <span id="weeklyCalTarget">1000</span> kcal</span>
+                </div>
+                <div class="progress-track">
+                  <div id="calProgressBar" class="progress-fill cal-fill" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-head">
+                  <span class="dot dot-min"></span>
+                  <span class="metric-name">Active Minutes</span>
+                  <span id="minPctBadge" class="metric-pct min-text">0%</span>
+                </div>
+                <div class="metric-value">
+                  <span id="weeklyMinVal" class="tabular">0</span>
+                  <span class="metric-target tabular">/ <span id="weeklyMinTarget">150</span> min</span>
+                </div>
+                <div class="progress-track">
+                  <div id="minProgressBar" class="progress-fill min-fill" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Body & BMI Card -->
+        <article class="card card-bmi">
+          <div class="card-header">
+            <h2>Body &amp; BMI</h2>
+            <button id="editProfileShortcut" class="link-btn" type="button">Edit</button>
+          </div>
+          <div class="bmi-hero">
+            <span id="bmiValue" class="hero-number tabular">--</span>
+            <span id="bmiBadge" class="status-pill neutral">Not Set</span>
+          </div>
+          <p id="bmiScaleNote" class="caption">Save your height &amp; weight to calculate adult BMI.</p>
+
+          <div class="bmi-meter" aria-hidden="true">
+            <div class="bmi-track">
+              <span class="seg seg-under"></span>
+              <span class="seg seg-normal"></span>
+              <span class="seg seg-over"></span>
+              <span class="seg seg-obese"></span>
+              <span id="bmiPin" class="bmi-pin hidden"></span>
+            </div>
+            <div class="bmi-labels tabular">
+              <span>15</span>
+              <span>18.5</span>
+              <span>25</span>
+              <span>30</span>
+              <span>40</span>
+            </div>
+          </div>
+
+          <div class="mini-stats">
+            <div class="mini-stat">
+              <span class="caption">Height</span>
+              <strong id="statHeight" class="tabular">-- cm</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="caption">Weight</span>
+              <strong id="statWeight" class="tabular">60 kg (est.)</strong>
+            </div>
+          </div>
+        </article>
+
+        <!-- Training Breakdown Card -->
+        <article class="card card-breakdown">
+          <div class="card-header">
+            <h2>All-Time Mix</h2>
+            <span id="totalSessionsLabel" class="caption tabular">0 sessions</span>
+          </div>
+
+          <div class="mix-total">
+            <span id="allTimeMinutesVal" class="hero-number tabular">0</span>
+            <span class="mix-unit">total minutes</span>
+          </div>
+
+          <div class="mix-bar" aria-hidden="true">
+            <div id="mixCardioBar" class="mix-seg mix-cardio" style="width: 50%"></div>
+            <div id="mixStrengthBar" class="mix-seg mix-strength" style="width: 50%"></div>
+          </div>
+
+          <div class="type-cards">
+            <div class="type-tile">
+              <div class="type-tile-head">
+                <span class="dot dot-cal"></span>
+                <span>Cardio</span>
+                <span class="met-tag">7 MET</span>
+              </div>
+              <strong id="cardioMinutesVal" class="tabular">0 min</strong>
+            </div>
+            <div class="type-tile">
+              <div class="type-tile-head">
+                <span class="dot dot-strength"></span>
+                <span>Strength</span>
+                <span class="met-tag">5 MET</span>
+              </div>
+              <strong id="strengthMinutesVal" class="tabular">0 min</strong>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Recent Workouts -->
+      <article class="card recent-card">
+        <div class="card-header">
+          <h2>Recent Workouts</h2>
+          <button id="seeAllWorkoutsBtn" class="link-btn" type="button">See All</button>
+        </div>
+        <div id="recentWorkoutsList" class="workout-list"></div>
+      </article>
+    </section>
+
+    <!-- TAB 2: WORKOUTS -->
+    <section id="tab-workouts" class="tab-panel">
+      <div class="page-header">
+        <div>
+          <p class="eyebrow">Training Log</p>
+          <h1 class="page-title">Workouts</h1>
+        </div>
+        <div class="header-actions">
+          <button id="exportBtn" class="btn btn-secondary" type="button">Export CSV</button>
+          <button id="addWorkoutBtn" class="btn btn-primary" type="button">+ Add Workout</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-field">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="9" cy="9" r="6"/>
+            <path d="M13.5 13.5L17 17" stroke-linecap="round"/>
+          </svg>
+          <input id="searchInput" type="search" placeholder="Search activity or date..." autocomplete="off">
+        </div>
+
+        <div class="filter-pills" role="group" aria-label="Filter by workout type">
+          <button class="filter-pill active" data-filter="All" type="button">All</button>
+          <button class="filter-pill" data-filter="Cardio" type="button">Cardio</button>
+          <button class="filter-pill" data-filter="Strength" type="button">Strength</button>
+        </div>
+      </div>
+
+      <article class="card table-card">
+        <div id="workoutsTableWrap" class="table-wrap">
+          <table class="apple-table">
+            <thead>
+              <tr>
+                <th>Activity</th>
+                <th>Type</th>
+                <th>Date</th>
+                <th class="num">Duration</th>
+                <th class="num">Est. Calories</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="workoutsTbody"></tbody>
+          </table>
+        </div>
+        <div id="workoutsEmpty" class="empty-state hidden">
+          <div class="empty-icon">+</div>
+          <h3>No workouts recorded</h3>
+          <p>Log your first cardio or strength session to see calories and weekly ring progress.</p>
+          <button id="emptyAddBtn" class="btn btn-primary" type="button">Log First Workout</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 3: PROFILE & BMI -->
+    <section id="tab-profile" class="tab-panel">
+      <div class="page-header">
+        <div>
+          <p class="eyebrow">Health &amp; Targets</p>
+          <h1 class="page-title">Profile &amp; BMI</h1>
+        </div>
+      </div>
+
+      <div class="profile-layout">
+        <form id="profileForm" class="card settings-card" novalidate>
+          <div class="settings-group">
+            <h2>Personal Details</h2>
+            <p class="caption">Updating your weight recalculates estimated calories across all workouts.</p>
+
+            <div class="form-row">
+              <label for="profName">Full Name</label>
+              <input id="profName" type="text" maxlength="50" placeholder="e.g. Asmita" required>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="profHeight">Height (cm)</label>
+                <input id="profHeight" type="number" step="0.1" min="50" max="272" placeholder="165" required>
+              </div>
+              <div class="form-row">
+                <label for="profWeight">Weight (kg)</label>
+                <input id="profWeight" type="number" step="0.1" min="20" max="400" placeholder="60" required>
+              </div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="settings-group">
+            <h2>Weekly Targets</h2>
+            <p class="caption">Targets drive your weekly Activity Rings on the Overview screen.</p>
+
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="profMinutes">Weekly Minutes Target</label>
+                <input id="profMinutes" type="number" min="1" step="1" value="150" required>
+              </div>
+              <div class="form-row">
+                <label for="profCalories">Weekly Calories Target</label>
+                <input id="profCalories" type="number" min="1" step="10" value="1000" required>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-footer">
+            <span id="profileError" class="inline-error hidden"></span>
+            <button class="btn btn-primary" type="submit">Save Profile</button>
+          </div>
+        </form>
+
+        <aside class="card preview-card">
+          <div class="card-header">
+            <h2>Live Health Preview</h2>
+            <span id="previewBmiBadge" class="status-pill neutral">Enter Metrics</span>
+          </div>
+          <div class="preview-bmi">
+            <span id="previewBmiVal" class="hero-number tabular">--</span>
+            <span class="caption">Body Mass Index (kg/m&sup2;)</span>
+          </div>
+          <div class="preview-estimates">
+            <h3>30-Minute Session Estimate</h3>
+            <div class="est-row">
+              <span>Cardio (7.0 MET)</span>
+              <strong id="previewCardioCal" class="tabular">210 kcal</strong>
+            </div>
+            <div class="est-row">
+              <span>Strength (5.0 MET)</span>
+              <strong id="previewStrengthCal" class="tabular">150 kcal</strong>
+            </div>
+          </div>
+          <p class="disclaimer">BMI categories follow WHO adult guidelines. Calorie figures are general estimates, not medical advice.</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- Apple Sheet Modal: Add / Edit Workout -->
+  <div id="workoutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalTitle">Log Workout</h2>
+        <button id="closeModalBtn" class="close-btn" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <form id="workoutForm" novalidate>
+        <input type="hidden" id="workoutId">
+
+        <div class="form-row">
+          <label>Workout Type</label>
+          <div class="type-selector" role="radiogroup" aria-label="Workout type">
+            <button type="button" class="type-option active" data-type="Cardio">
+              <span class="dot dot-cal"></span>
+              <span>Cardio</span>
+              <span class="met-hint">7.0 MET</span>
+            </button>
+            <button type="button" class="type-option" data-type="Strength">
+              <span class="dot dot-strength"></span>
+              <span>Strength</span>
+              <span class="met-hint">5.0 MET</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label for="wActivity">Activity</label>
+          <input id="wActivity" type="text" maxlength="50" placeholder="e.g. Morning Run" required>
+          <div class="chip-row" aria-label="Quick activity suggestions">
+            <button type="button" class="chip" data-activity="Morning Run" data-type="Cardio">Morning Run</button>
+            <button type="button" class="chip" data-activity="Cycling" data-type="Cardio">Cycling</button>
+            <button type="button" class="chip" data-activity="Swimming" data-type="Cardio">Swimming</button>
+            <button type="button" class="chip" data-activity="Weight Training" data-type="Strength">Weight Training</button>
+            <button type="button" class="chip" data-activity="Push-ups" data-type="Strength">Push-ups</button>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="wDate">Date</label>
+            <input id="wDate" type="date" required>
+          </div>
+          <div class="form-row">
+            <label for="wMinutes">Duration (minutes)</label>
+            <input id="wMinutes" type="number" min="1" max="1440" placeholder="30" required>
+          </div>
+        </div>
+
+        <div class="chip-row duration-chips" aria-label="Quick durations">
+          <button type="button" class="chip" data-mins="15">15 min</button>
+          <button type="button" class="chip" data-mins="30">30 min</button>
+          <button type="button" class="chip" data-mins="45">45 min</button>
+          <button type="button" class="chip" data-mins="60">60 min</button>
+        </div>
+
+        <div class="estimate-banner">
+          <span>Estimated Burn</span>
+          <strong id="liveCalPreview" class="tabular">0 kcal</strong>
+        </div>
+
+        <span id="modalError" class="inline-error hidden"></span>
+
+        <div class="modal-footer">
+          <button id="cancelModalBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="saveWorkoutBtn" class="btn btn-primary" type="submit">Save Workout</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Apple Alert Modal: Delete Confirmation -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="alert-sheet">
+      <h2 id="confirmTitle">Delete Workout?</h2>
+      <p id="confirmMessage">This workout will be permanently removed from your log.</p>
+      <div class="alert-actions">
+        <button id="confirmCancelBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="confirmDeleteBtn" class="btn btn-danger" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
