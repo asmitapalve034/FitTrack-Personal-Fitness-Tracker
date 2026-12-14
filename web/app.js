@@ -1,8 +1,11 @@
 (() => {
   const CAL_CIRC = 2 * Math.PI * 72; // 452.39
   const MIN_CIRC = 2 * Math.PI * 50; // 314.16
+  const LOCAL_STORAGE_KEY = "fittrack_browser_data_v1";
+  const DEFAULT_WEIGHT_KG = 60;
 
   let appState = null;
+  let useBrowserStorage = false;
   let activeFilter = "All";
   let pendingDeleteId = null;
   let toastTimer = null;
@@ -47,16 +50,243 @@
     toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
   }
 
+  /* ------------------------------------------------------------------
+   * Browser Storage Fallback (used when hosted statically without Java)
+   * Mirrors the exact Core Java validation & calculation rules.
+   * ------------------------------------------------------------------ */
+  function loadLocalDb() {
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          profile: parsed.profile || null,
+          workouts: Array.isArray(parsed.workouts) ? parsed.workouts : [],
+          nextId: Number(parsed.nextId) || 1,
+        };
+      }
+    } catch (_) {
+      // Ignore corrupt local data and start clean.
+    }
+    return { profile: null, workouts: [], nextId: 1 };
+  }
+
+  function saveLocalDb(db) {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(db));
+  }
+
+  function metForType(type) {
+    if (type === "Cardio") return 7.0;
+    if (type === "Strength") return 5.0;
+    throw new Error(`Unknown workout type: ${type}`);
+  }
+
+  function validateWorkoutInput(payload) {
+    const type = payload.type;
+    if (!type) throw new Error("Workout type is required.");
+    metForType(type);
+
+    const date = (payload.date || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error("Enter the date as YYYY-MM-DD.");
+    }
+
+    const rawActivity = payload.activity == null ? "" : String(payload.activity);
+    if (!rawActivity.trim()) {
+      throw new Error("Activity name is required.");
+    }
+    if (rawActivity.includes(",") || rawActivity.includes("\n")) {
+      throw new Error("Activity name cannot contain commas or line breaks.");
+    }
+    const activity = rawActivity.trim();
+    if (activity.length > 50) {
+      throw new Error("Activity name must be 50 characters or fewer.");
+    }
+
+    const minutes = Number(payload.minutes);
+    if (!Number.isInteger(minutes) || minutes <= 0 || minutes > 1440) {
+      throw new Error("Duration must be between 1 and 1440 minutes.");
+    }
+
+    return { type, date, activity, minutes };
+  }
+
+  function validateProfileInput(payload) {
+    const rawName = payload.name == null ? "" : String(payload.name);
+    const name = rawName.trim();
+    if (!name || name.length > 50 || rawName.includes("\n")) {
+      throw new Error("Name must be 1 to 50 characters.");
+    }
+
+    const heightCm = Number(payload.heightCm);
+    if (!Number.isFinite(heightCm) || heightCm < 50 || heightCm > 272) {
+      throw new Error("Height must be between 50 and 272 cm.");
+    }
+
+    const weightKg = Number(payload.weightKg);
+    if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400) {
+      throw new Error("Weight must be between 20 and 400 kg.");
+    }
+
+    const weeklyMinutesTarget = Number(payload.weeklyMinutesTarget);
+    const weeklyCaloriesTarget = Number(payload.weeklyCaloriesTarget);
+    if (!Number.isInteger(weeklyMinutesTarget) || weeklyMinutesTarget <= 0
+        || !Number.isInteger(weeklyCaloriesTarget) || weeklyCaloriesTarget <= 0) {
+      throw new Error("Targets must be greater than zero.");
+    }
+
+    const metres = heightCm / 100.0;
+    const bmi = weightKg / (metres * metres);
+    let bmiCategory = "Obese";
+    if (bmi < 18.5) bmiCategory = "Underweight";
+    else if (bmi < 25) bmiCategory = "Normal";
+    else if (bmi < 30) bmiCategory = "Overweight";
+
+    return {
+      name,
+      heightCm: Math.round(heightCm * 10) / 10,
+      weightKg: Math.round(weightKg * 10) / 10,
+      weeklyMinutesTarget,
+      weeklyCaloriesTarget,
+      bmi: Math.round(bmi * 10) / 10,
+      bmiCategory,
+    };
+  }
+
+  function isInCurrentWeek(dateIso) {
+    const parts = dateIso.split("-").map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const day = today.getDay(); // 0=Sun..6=Sat
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + diffToMon);
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    return d >= monday && d <= sunday;
+  }
+
+  function buildBrowserState() {
+    const db = loadLocalDb();
+    const profile = db.profile;
+    const weight = profile ? profile.weightKg : DEFAULT_WEIGHT_KG;
+    const minTarget = profile ? profile.weeklyMinutesTarget : 150;
+    const calTarget = profile ? profile.weeklyCaloriesTarget : 1000;
+
+    let weeklyMinutes = 0;
+    let weeklyCaloriesExact = 0;
+    let allTimeMinutes = 0;
+    const minutesByType = {};
+
+    const workouts = db.workouts.map((w) => {
+      const exactCal = metForType(w.type) * weight * (w.minutes / 60.0);
+      allTimeMinutes += w.minutes;
+      minutesByType[w.type] = (minutesByType[w.type] || 0) + w.minutes;
+      if (isInCurrentWeek(w.date)) {
+        weeklyMinutes += w.minutes;
+        weeklyCaloriesExact += exactCal;
+      }
+      return {
+        ...w,
+        calories: Math.round(exactCal),
+      };
+    });
+
+    return {
+      storageMode: "Browser Storage",
+      defaultWeightKg: DEFAULT_WEIGHT_KG,
+      profile,
+      summary: {
+        weeklyMinutes,
+        weeklyCalories: Math.round(weeklyCaloriesExact),
+        minutesTarget: minTarget,
+        caloriesTarget: calTarget,
+        minutesProgress: minTarget <= 0 ? 0 : Math.round((weeklyMinutes / minTarget) * 1000) / 10,
+        caloriesProgress: calTarget <= 0 ? 0 : Math.round((weeklyCaloriesExact / calTarget) * 1000) / 10,
+        totalWorkouts: workouts.length,
+        allTimeMinutes,
+        minutesByType,
+      },
+      workouts,
+    };
+  }
+
+  function exportBrowserCsv() {
+    const state = buildBrowserState();
+    const lines = ["Date,Type,Activity,Minutes,Calories"];
+    state.workouts.forEach((w) => {
+      let name = String(w.activity).replace(/"/g, "\"\"");
+      if ("=+-@".indexOf(name.charAt(0)) >= 0) name = "'" + name;
+      lines.push(`${w.date},${w.type},"${name}",${w.minutes},${w.calories}`);
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fittrack-report.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function api(url, options = {}) {
+    if (useBrowserStorage) {
+      return browserApi(url, options);
+    }
     const res = await fetch(url, {
       headers: { "Content-Type": "application/json" },
       ...options,
     });
-    const data = await res.json().catch(() => ({}));
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      throw new Error("Server returned an unexpected response.");
+    }
+    const data = await res.json();
     if (!res.ok) {
       throw new Error(data.error || "Request failed.");
     }
     return data;
+  }
+
+  function browserApi(url, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const body = options.body ? JSON.parse(options.body) : {};
+    const db = loadLocalDb();
+
+    if (url === "/api/state" && method === "GET") {
+      return buildBrowserState();
+    }
+    if (url === "/api/profile" && (method === "PUT" || method === "POST")) {
+      db.profile = validateProfileInput(body);
+      saveLocalDb(db);
+      return db.profile;
+    }
+    if (url === "/api/workouts" && method === "POST") {
+      const valid = validateWorkoutInput(body);
+      const created = { id: db.nextId++, ...valid };
+      db.workouts.push(created);
+      saveLocalDb(db);
+      return created;
+    }
+    if (url.startsWith("/api/workouts/")) {
+      const id = Number(url.slice("/api/workouts/".length));
+      const idx = db.workouts.findIndex((w) => w.id === id);
+      if (idx < 0) throw new Error("Workout not found.");
+      if (method === "PUT") {
+        const valid = validateWorkoutInput(body);
+        db.workouts[idx] = { id, ...valid };
+        saveLocalDb(db);
+        return db.workouts[idx];
+      }
+      if (method === "DELETE") {
+        db.workouts.splice(idx, 1);
+        saveLocalDb(db);
+        return { deleted: id };
+      }
+    }
+    throw new Error("Endpoint not found.");
   }
 
   function switchTab(tabName) {
@@ -87,7 +317,7 @@
 
   function currentWeight() {
     if (appState && appState.profile) return appState.profile.weightKg;
-    return appState ? appState.defaultWeightKg : 60;
+    return appState ? appState.defaultWeightKg : DEFAULT_WEIGHT_KG;
   }
 
   function bmiPillClass(category) {
@@ -105,12 +335,10 @@
     $("storageBadge").textContent = storageMode;
     $("profileBanner").classList.toggle("hidden", profile !== null);
 
-    // Greeting
     $("greetingTitle").textContent = profile
       ? `${greetingPrefix()}, ${profile.name}`
       : "Welcome to FitTrack";
 
-    // Activity Rings
     const calPct = Number(summary.caloriesProgress) || 0;
     const minPct = Number(summary.minutesProgress) || 0;
     const calRatio = Math.min(calPct / 100, 1);
@@ -130,7 +358,6 @@
     $("minPctBadge").textContent = `${Math.round(minPct)}%`;
     $("minProgressBar").style.width = `${Math.min(minPct, 100)}%`;
 
-    // BMI Card
     if (profile) {
       $("bmiValue").textContent = profile.bmi.toFixed(1);
       const badge = $("bmiBadge");
@@ -146,7 +373,6 @@
       pin.style.left = `${pinLeft}%`;
       pin.classList.remove("hidden");
 
-      // Sync Profile form
       $("profName").value = profile.name;
       $("profHeight").value = profile.heightCm;
       $("profWeight").value = profile.weightKg;
@@ -163,7 +389,6 @@
     }
     updateProfilePreview();
 
-    // All-time Mix
     const cardioMin = summary.minutesByType.Cardio || 0;
     const strengthMin = summary.minutesByType.Strength || 0;
     const totalMin = cardioMin + strengthMin;
@@ -182,7 +407,6 @@
       $("mixStrengthBar").style.width = `${100 - cPct}%`;
     }
 
-    // Sorted newest first for presentation
     const sorted = [...workouts].sort((a, b) => {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
       return b.id - a.id;
@@ -198,8 +422,10 @@
       list.innerHTML = `
         <div class="empty-state" style="padding: 24px 12px;">
           <p style="margin-bottom: 12px;">No workouts logged yet. Start by adding today's session.</p>
-          <button type="button" class="btn btn-secondary" onclick="document.getElementById('quickAddBtn').click()">Log Workout</button>
+          <button type="button" class="btn btn-secondary" id="recentEmptyAddBtn">Log Workout</button>
         </div>`;
+      const btn = $("recentEmptyAddBtn");
+      if (btn) btn.addEventListener("click", () => openWorkoutModal(null));
       return;
     }
     list.innerHTML = sorted.slice(0, 5).map((w) => {
@@ -363,7 +589,6 @@
   }
 
   function bindEvents() {
-    // Tabs
     document.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
@@ -372,26 +597,27 @@
     $("editProfileShortcut").addEventListener("click", () => switchTab("profile"));
     $("seeAllWorkoutsBtn").addEventListener("click", () => switchTab("workouts"));
 
-    // Theme
     $("themeToggle").addEventListener("click", () => {
       const current = document.documentElement.getAttribute("data-theme");
       applyTheme(current === "dark" ? "light" : "dark");
     });
 
-    // Add workout triggers
     [$("quickAddBtn"), $("addWorkoutBtn"), $("emptyAddBtn")].forEach((btn) => {
       btn.addEventListener("click", () => openWorkoutModal(null));
     });
 
-    // Export CSV
     [$("exportBtn"), $("exportOverviewBtn")].forEach((btn) => {
       btn.addEventListener("click", () => {
-        window.location.href = "/api/export";
-        showToast("Downloading CSV report...");
+        if (useBrowserStorage) {
+          exportBrowserCsv();
+          showToast("CSV report exported");
+        } else {
+          window.location.href = "/api/export";
+          showToast("Downloading CSV report...");
+        }
       });
     });
 
-    // Search & filter
     $("searchInput").addEventListener("input", () => renderAll());
     document.querySelectorAll(".filter-pill").forEach((pill) => {
       pill.addEventListener("click", () => {
@@ -402,7 +628,6 @@
       });
     });
 
-    // Table Edit / Delete delegation
     $("workoutsTbody").addEventListener("click", (e) => {
       const editBtn = e.target.closest("[data-edit]");
       if (editBtn) {
@@ -419,7 +644,6 @@
       }
     });
 
-    // Workout Modal controls
     $("closeModalBtn").addEventListener("click", closeWorkoutModal);
     $("cancelModalBtn").addEventListener("click", closeWorkoutModal);
     $("workoutModal").addEventListener("click", (e) => {
@@ -475,7 +699,6 @@
       }
     });
 
-    // Delete Confirm Modal
     $("confirmCancelBtn").addEventListener("click", closeConfirmDelete);
     $("confirmModal").addEventListener("click", (e) => {
       if (e.target === $("confirmModal")) closeConfirmDelete();
@@ -493,7 +716,6 @@
       }
     });
 
-    // Profile Form
     ["profHeight", "profWeight"].forEach((id) => {
       $(id).addEventListener("input", updateProfilePreview);
     });
@@ -521,7 +743,6 @@
       }
     });
 
-    // Escape closes modals
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeWorkoutModal();
@@ -534,10 +755,20 @@
     initTheme();
     bindEvents();
     try {
-      await refreshState();
-    } catch (err) {
-      showToast(err.message || "Unable to connect to FitTrack server.");
+      const res = await fetch("/api/state", { cache: "no-store" });
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("application/json")) {
+        appState = await res.json();
+        useBrowserStorage = false;
+        renderAll();
+        return;
+      }
+    } catch (_) {
+      // No Java backend reachable -> fall back to browser storage.
     }
+    useBrowserStorage = true;
+    appState = buildBrowserState();
+    renderAll();
   }
 
   init();

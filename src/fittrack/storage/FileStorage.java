@@ -117,8 +117,10 @@ public class FileStorage implements Storage {
         lines.add(String.valueOf(p.getWeightKg()));
         lines.add(String.valueOf(p.getWeeklyMinutesTarget()));
         lines.add(String.valueOf(p.getWeeklyCaloriesTarget()));
+        Path temp = profileFile.resolveSibling("profile.tmp");
         try {
-            Files.write(profileFile, lines, StandardCharsets.UTF_8);
+            Files.write(temp, lines, StandardCharsets.UTF_8);
+            moveAtomically(temp, profileFile);
         } catch (IOException e) {
             throw new FitnessException("Cannot save profile.", e);
         }
@@ -137,9 +139,28 @@ public class FileStorage implements Storage {
                     throw new IOException("Write failed");
                 }
             }
-            Files.move(temp, workoutFile, StandardCopyOption.REPLACE_EXISTING);
+            moveAtomically(temp, workoutFile);
         } catch (IOException e) {
             throw new FitnessException("Cannot save workouts.", e);
         }
+    }
+
+    private void moveAtomically(Path source, Path target) throws IOException {
+        IOException lastError = null;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (IOException e) {
+                lastError = e;
+                try {
+                    Thread.sleep(10);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+        throw lastError;
     }
 }

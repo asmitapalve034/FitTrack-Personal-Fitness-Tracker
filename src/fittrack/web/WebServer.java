@@ -38,7 +38,7 @@ public class WebServer {
         int boundPort = preferredPort;
         for (int p = preferredPort; p < preferredPort + 20; p++) {
             try {
-                created = HttpServer.create(new InetSocketAddress("127.0.0.1", p), 0);
+                created = HttpServer.create(new InetSocketAddress("127.0.0.1", p), 1024);
                 boundPort = p;
                 break;
             } catch (IOException ignored) {
@@ -46,12 +46,12 @@ public class WebServer {
             }
         }
         if (created == null) {
-            created = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            created = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 1024);
             boundPort = created.getAddress().getPort();
         }
         this.server = created;
         this.port = boundPort;
-        this.server.setExecutor(Executors.newCachedThreadPool());
+        this.server.setExecutor(Executors.newFixedThreadPool(32));
         registerRoutes();
     }
 
